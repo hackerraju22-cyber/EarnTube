@@ -118,52 +118,60 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           android = Path("android")
-          settings = android / "settings.gradle"
-          settings_kts = android / "settings.gradle.kts"
-          root_gradle = android / "build.gradle"
-          wrapper = android / "gradle/wrapper/gradle-wrapper.properties"
+          candidates = [
+              android / "settings.gradle",
+              android / "settings.gradle.kts",
+              android / "build.gradle",
+              android / "build.gradle.kts",
+          ]
+          existing = [path for path in candidates if path.exists()]
+          if not existing:
+              raise SystemExit("No Android Gradle configuration file found.")
 
-          candidates = [p for p in (settings, settings_kts, root_gradle) if p.exists()]
-          if not candidates:
-              raise SystemExit("No supported Android Gradle configuration found.")
-
-          changed = False
-          for path in candidates:
+          agp_updated = False
+          for path in existing:
               source = path.read_text()
               updated = re.sub(
-                  r'(id\\s*\\(?["\\']com\\.android\\.application["\\']\\)?\\s+version\\s+["\\'])8\\.3\\.0(["\\'])',
-                  r'\\g<1>8.5.2\\2',
+                  r"""(id\\s*\\(?\\s*["']com\\.android\\.application["']\\)?\\s+version\\s+["'])8\\.3\\.0(["'])""",
+                  r"\\g<1>8.5.2\\2",
                   source,
               )
               updated = re.sub(
-                  r'(com\\.android\\.tools\\.build:gradle:)8\\.3\\.0',
-                  r'\\g<1>8.5.2',
+                  r"(com\\.android\\.tools\\.build:gradle:)8\\.3\\.0",
+                  r"\\g<1>8.5.2",
                   updated,
               )
               if updated != source:
                   path.write_text(updated)
-                  changed = True
+                  agp_updated = True
 
+          wrapper = android / "gradle/wrapper/gradle-wrapper.properties"
           if wrapper.exists():
               source = wrapper.read_text()
               updated = re.sub(
-                  r'distributionUrl=.*',
-                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
+                  r"(?m)^distributionUrl=.*$",
+                  "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip",
                   source,
               )
               if updated != source:
                   wrapper.write_text(updated)
-                  changed = True
 
-          if not changed:
-              print("Android Gradle versions already compatible or use a different version declaration.")
+          for path in existing:
+              print(f"--- {path} ---")
+              for line in path.read_text().splitlines():
+                  if "com.android.application" in line or "com.android.tools.build:gradle" in line:
+                      print(line)
+          if not agp_updated:
+              print("AGP declaration was not 8.3.0; leaving its existing version unchanged.")
+          if wrapper.exists():
+              print(next((line for line in wrapper.read_text().splitlines() if line.startswith("distributionUrl=")), "No distributionUrl found"))
           PY
-          grep -R -n -E 'com.android.application|com.android.tools.build:gradle|distributionUrl=' android/settings.gradle* android/build.gradle android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
 
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
