@@ -167,6 +167,33 @@ jobs:
               print("No literal AGP 8.3.0 version was present; retained configured AGP version.")
           PY
 
+      - name: Repair Flutter Android version metadata
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          if not gradle.is_file():
+              raise SystemExit("android/app/build.gradle is missing.")
+
+          source = gradle.read_text()
+          replacements = {
+              "flutterVersionCode": "flutter.versionCode",
+              "flutterVersionName": "flutter.versionName",
+          }
+          for old, new in replacements.items():
+              source = source.replace(old, new)
+
+          if "flutter.versionCode" not in source or "flutter.versionName" not in source:
+              raise SystemExit("Could not verify Flutter version metadata references.")
+
+          gradle.write_text(source)
+          print("Android app version metadata now uses Flutter Gradle extension values.")
+          PY
+
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter analyze --no-pub --no-fatal-infos
