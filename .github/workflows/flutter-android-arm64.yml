@@ -233,6 +233,79 @@ jobs:
           print("Verified android/app/build.gradle compiles against SDK 35.")
           PY
 
+      - name: Enforce ARM64-only native ABI
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle")
+          source = gradle.read_text()
+          match = re.search(r"(?m)^([ \\t]*)defaultConfig\\s*\\{", source)
+          if not match:
+              raise SystemExit("Could not find defaultConfig block in android/app/build.gradle.")
+
+          start = match.end()
+          depth = 1
+          quote = None
+          escaped = False
+          end = None
+          for index in range(start, len(source)):
+              char = source[index]
+              if quote:
+                  if escaped:
+                      escaped = False
+                  elif char == "\\\\":
+                      escaped = True
+                  elif char == quote:
+                      quote = None
+                  continue
+              if char in ("'", '"'):
+                  quote = char
+              elif char == "{":
+                  depth += 1
+              elif char == "}":
+                  depth -= 1
+                  if depth == 0:
+                      end = index
+                      break
+
+          if end is None:
+              raise SystemExit("Could not locate the end of defaultConfig block.")
+
+          block = source[start:end]
+          block = re.sub(r"(?m)^([ \\t]*)abiFilters\\s+.*$", "", block)
+          ndk = re.search(r"(?m)^([ \\t]*)ndk\\s*\\{", block)
+          if ndk:
+              ndk_start = ndk.end()
+              ndk_depth = 1
+              ndk_end = None
+              for index in range(ndk_start, len(block)):
+                  if block[index] == "{":
+                      ndk_depth += 1
+                  elif block[index] == "}":
+                      ndk_depth -= 1
+                      if ndk_depth == 0:
+                          ndk_end = index
+                          break
+              if ndk_end is None:
+                  raise SystemExit("Could not locate existing ndk block end.")
+              indent = ndk.group(1) + "    "
+              block = block[:ndk_end] + indent + 'abiFilters "arm64-v8a"\\n' + block[ndk_end:]
+          else:
+              indent = match.group(1) + "    "
+              block += '\\n' + indent + 'ndk {\\n' + indent + '    abiFilters "arm64-v8a"\\n' + indent + '}\\n'
+
+          source = source[:start] + block + source[end:]
+          gradle.write_text(source)
+          if 'abiFilters "arm64-v8a"' not in source:
+              raise SystemExit("ARM64 ABI filter verification failed.")
+          print("Enforced Android native ABI filter: arm64-v8a only.")
+          PY
+
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter analyze --no-pub --no-fatal-infos
@@ -249,12 +322,26 @@ jobs:
 
       - name: Build release APK (ARM64 only)
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+
+      - name: Verify APK contains ARM64 only
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          test -s "$APK"
+          ABIS="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && NF >= 3 {print $2}' | sort -u)"
+          if [ "$ABIS" != "arm64-v8a" ]; then
+            echo "::error::Expected only arm64-v8a native libraries; found: ${ABIS:-none}"
+            exit 1
+          fi
+          echo "Verified APK native ABI: $ABIS"
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
           name: EarnTube-Android-ARM64
-          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 14
