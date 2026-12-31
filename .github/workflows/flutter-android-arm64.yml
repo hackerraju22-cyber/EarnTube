@@ -287,7 +287,7 @@ jobs:
               block.insert(ndk_end, indent + '    abiFilters "arm64-v8a"')
 
           lines = lines[:config_index + 1] + block + lines[config_end:]
-          gradle.write_text("\\n".join(lines) + "\\n")
+          gradle.write_text("\n".join(lines) + "\n")
           if not any(line.strip() == 'abiFilters "arm64-v8a"' for line in block):
               raise SystemExit("ARM64 ABI filter verification failed.")
           print("Enforced Android native ABI filter: arm64-v8a only.")
