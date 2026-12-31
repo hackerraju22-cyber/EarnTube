@@ -240,68 +240,55 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           gradle = Path("android/app/build.gradle")
-          source = gradle.read_text()
-          match = re.search(r"(?m)^([ \\t]*)defaultConfig\\s*\\{", source)
-          if not match:
+          lines = gradle.read_text().splitlines()
+          config_index = next(
+              (i for i, line in enumerate(lines) if line.strip() == "defaultConfig {"),
+              None,
+          )
+          if config_index is None:
               raise SystemExit("Could not find defaultConfig block in android/app/build.gradle.")
 
-          start = match.end()
-          depth = 1
-          quote = None
-          escaped = False
-          end = None
-          for index in range(start, len(source)):
-              char = source[index]
-              if quote:
-                  if escaped:
-                      escaped = False
-                  elif char == "\\\\":
-                      escaped = True
-                  elif char == quote:
-                      quote = None
-                  continue
-              if char in ("'", '"'):
-                  quote = char
-              elif char == "{":
-                  depth += 1
-              elif char == "}":
-                  depth -= 1
-                  if depth == 0:
-                      end = index
-                      break
-
-          if end is None:
+          base_indent = lines[config_index][:len(lines[config_index]) - len(lines[config_index].lstrip())]
+          depth = 0
+          config_end = None
+          for i in range(config_index, len(lines)):
+              depth += lines[i].count("{") - lines[i].count("}")
+              if i > config_index and depth == 0:
+                  config_end = i
+                  break
+          if config_end is None:
               raise SystemExit("Could not locate the end of defaultConfig block.")
 
-          block = source[start:end]
-          block = re.sub(r"(?m)^([ \\t]*)abiFilters\\s+.*$", "", block)
-          ndk = re.search(r"(?m)^([ \\t]*)ndk\\s*\\{", block)
-          if ndk:
-              ndk_start = ndk.end()
-              ndk_depth = 1
+          block = lines[config_index + 1:config_end]
+          block = [line for line in block if not line.strip().startswith("abiFilters ")]
+          ndk_index = next(
+              (i for i, line in enumerate(block) if line.strip() == "ndk {"),
+              None,
+          )
+          indent = base_indent + "    "
+          if ndk_index is None:
+              block[0:0] = [
+                  indent + "ndk {",
+                  indent + '    abiFilters "arm64-v8a"',
+                  indent + "}",
+              ]
+          else:
+              ndk_depth = 0
               ndk_end = None
-              for index in range(ndk_start, len(block)):
-                  if block[index] == "{":
-                      ndk_depth += 1
-                  elif block[index] == "}":
-                      ndk_depth -= 1
-                      if ndk_depth == 0:
-                          ndk_end = index
-                          break
+              for i in range(ndk_index, len(block)):
+                  ndk_depth += block[i].count("{") - block[i].count("}")
+                  if i > ndk_index and ndk_depth == 0:
+                      ndk_end = i
+                      break
               if ndk_end is None:
                   raise SystemExit("Could not locate existing ndk block end.")
-              indent = ndk.group(1) + "    "
-              block = block[:ndk_end] + indent + 'abiFilters "arm64-v8a"\\n' + block[ndk_end:]
-          else:
-              indent = match.group(1) + "    "
-              block += '\\n' + indent + 'ndk {\\n' + indent + '    abiFilters "arm64-v8a"\\n' + indent + '}\\n'
+              block.insert(ndk_end, indent + '    abiFilters "arm64-v8a"')
 
-          source = source[:start] + block + source[end:]
-          gradle.write_text(source)
-          if 'abiFilters "arm64-v8a"' not in source:
+          lines = lines[:config_index + 1] + block + lines[config_end:]
+          gradle.write_text("\\n".join(lines) + "\\n")
+          if not any(line.strip() == 'abiFilters "arm64-v8a"' for line in block):
               raise SystemExit("ARM64 ABI filter verification failed.")
           print("Enforced Android native ABI filter: arm64-v8a only.")
           PY
