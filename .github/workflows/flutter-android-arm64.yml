@@ -25,7 +25,6 @@ jobs:
     name: Build Android ARM64 APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-
     steps:
       - name: Download source archive
         shell: bash
@@ -37,7 +36,6 @@ jobs:
           test -s "${RUNNER_TEMP}/EarnTube.zip"
 
       - name: Verify source archive
-        shell: bash
         run: unzip -t "${RUNNER_TEMP}/EarnTube.zip"
 
       - name: Extract Flutter project
@@ -53,10 +51,7 @@ jobs:
             exit 1
           fi
           PROJECT_DIR="$(dirname "$PUBSPEC")"
-          if [ ! -d "$PROJECT_DIR/android" ]; then
-            echo "::error::The Flutter project is missing its android directory."
-            exit 1
-          fi
+          test -d "$PROJECT_DIR/android" || { echo "::error::Missing android directory."; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Java
@@ -81,7 +76,7 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
-      - name: Apply source compatibility fixes
+      - name: Apply verified Dart compatibility fixes
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
@@ -118,6 +113,57 @@ jobs:
               source = source.replace("import 'package:flutter/material.dart';\n", "", 1)
               test_file.write_text(source)
           PY
+
+      - name: Align Android Gradle Plugin and Gradle versions
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          android = Path("android")
+          settings = android / "settings.gradle"
+          settings_kts = android / "settings.gradle.kts"
+          root_gradle = android / "build.gradle"
+          wrapper = android / "gradle/wrapper/gradle-wrapper.properties"
+
+          candidates = [p for p in (settings, settings_kts, root_gradle) if p.exists()]
+          if not candidates:
+              raise SystemExit("No supported Android Gradle configuration found.")
+
+          changed = False
+          for path in candidates:
+              source = path.read_text()
+              updated = re.sub(
+                  r'(id\\s*\\(?["\\']com\\.android\\.application["\\']\\)?\\s+version\\s+["\\'])8\\.3\\.0(["\\'])',
+                  r'\\g<1>8.5.2\\2',
+                  source,
+              )
+              updated = re.sub(
+                  r'(com\\.android\\.tools\\.build:gradle:)8\\.3\\.0',
+                  r'\\g<1>8.5.2',
+                  updated,
+              )
+              if updated != source:
+                  path.write_text(updated)
+                  changed = True
+
+          if wrapper.exists():
+              source = wrapper.read_text()
+              updated = re.sub(
+                  r'distributionUrl=.*',
+                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
+                  source,
+              )
+              if updated != source:
+                  wrapper.write_text(updated)
+                  changed = True
+
+          if not changed:
+              print("Android Gradle versions already compatible or use a different version declaration.")
+          PY
+          grep -R -n -E 'com.android.application|com.android.tools.build:gradle|distributionUrl=' android/settings.gradle* android/build.gradle android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
 
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
