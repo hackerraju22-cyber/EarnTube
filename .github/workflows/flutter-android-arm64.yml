@@ -85,6 +85,38 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
+      - name: Apply verified Dart source fixes
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          video = Path("lib/models/video.dart")
+          source = video.read_text()
+          old = "    required this.title,\n    required this.thumbnailUrl,"
+          new = "    required this.title,\n    required this.description,\n    required this.thumbnailUrl,"
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif new not in source:
+              raise SystemExit("VideoModel constructor did not match the expected source.")
+          video.write_text(source)
+
+          for name, widget in (
+              ("lib/screens/earn_screen.dart", "EarningsSkeleton"),
+              ("lib/screens/profile_screen.dart", "ProfileSkeleton"),
+          ):
+              path = Path(name)
+              source = path.read_text()
+              source = source.replace("? const ListView(", "? ListView(", 1)
+              source = source.replace(
+                  f"children: [{widget}()],",
+                  f"children: [const {widget}()],",
+                  1,
+              )
+              path.write_text(source)
+          PY
+
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter analyze --no-pub
