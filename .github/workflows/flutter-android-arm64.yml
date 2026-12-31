@@ -194,6 +194,33 @@ jobs:
           print("Android app version metadata now uses Flutter Gradle extension values.")
           PY
 
+      - name: Enforce Android compile SDK 35
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle")
+          if not gradle.is_file():
+              raise SystemExit("android/app/build.gradle is missing.")
+          source = gradle.read_text()
+          pattern = re.compile(r"^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?).*$", re.MULTILINE)
+          updated, count = pattern.subn(r"\\g<1>35", source, count=1)
+          if count == 0:
+              android_block = re.search(r"(?m)^(\\s*)android\\s*\\{", source)
+              if not android_block:
+                  raise SystemExit("Could not find the Android configuration block.")
+              indent = android_block.group(1) + "    "
+              updated = source[:android_block.end()] + "\\n" + indent + "compileSdk = 35" + source[android_block.end():]
+          if not re.search(r"(?m)^\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?35\\s*$", updated):
+              raise SystemExit("Failed to enforce compileSdk 35.")
+          gradle.write_text(updated)
+          print("Verified android/app/build.gradle compiles against SDK 35.")
+          PY
+
       - name: Analyze Dart code
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter analyze --no-pub --no-fatal-infos
