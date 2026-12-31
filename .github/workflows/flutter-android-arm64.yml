@@ -27,32 +27,41 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/EarnTube.zip" \
+            --output "${RUNNER_TEMP}/EarnTube.zip"
+          test -s "${RUNNER_TEMP}/EarnTube.zip"
 
       - name: Verify source archive
         shell: bash
-        run: |
-          test -s EarnTube.zip
-          unzip -t EarnTube.zip
+        run: unzip -t "${RUNNER_TEMP}/EarnTube.zip"
 
       - name: Extract Flutter project
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/earntube-source"
-          unzip -q "$GITHUB_WORKSPACE/EarnTube.zip" -d "$RUNNER_TEMP/earntube-source"
-          PUBSPEC="$(find "$RUNNER_TEMP/earntube-source" -type f -name pubspec.yaml -print -quit)"
+          set -euo pipefail
+          SOURCE_ROOT="${RUNNER_TEMP}/earntube-source"
+          mkdir -p "$SOURCE_ROOT"
+          unzip -q "${RUNNER_TEMP}/EarnTube.zip" -d "$SOURCE_ROOT"
+
+          PUBSPEC="$(find "$SOURCE_ROOT" -type f -name pubspec.yaml -print -quit)"
           if [ -z "$PUBSPEC" ]; then
-            echo "::error::EarnTube.zip does not contain a Flutter project (pubspec.yaml was not found)."
+            echo "::error::EarnTube.zip does not contain a Flutter project: pubspec.yaml was not found."
             exit 1
           fi
+
           PROJECT_DIR="$(dirname "$PUBSPEC")"
           if [ ! -d "$PROJECT_DIR/android" ]; then
-            echo "::error::Flutter project is missing its android directory."
+            echo "::error::The extracted Flutter project is missing its android directory."
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Flutter project found at: $PROJECT_DIR"
+          echo "Flutter project: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -87,10 +96,10 @@ jobs:
           if [ -d test ] && find test -type f -name '*_test.dart' -print -quit | grep -q .; then
             flutter test --no-pub
           else
-            echo "No Flutter tests found; skipping."
+            echo "No Flutter test files found; skipping test step."
           fi
 
-      - name: Build release APK (ARM64)
+      - name: Build release APK (ARM64 only)
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --release --target-platform android-arm64
 
