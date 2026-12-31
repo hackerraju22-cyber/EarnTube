@@ -1,9 +1,9 @@
 # EarnTube
 
-**EarnTube** is a Flutter-based video and creator platform project. The source ZIP archives are currently removed from this repository. The GitHub Actions workflow requires `EarnTube.zip`, so Android **ARM64 (arm64-v8a) release APK** builds are unavailable until that archive is restored.
+**EarnTube** is a Flutter-based video and creator platform project. This repository distributes the application source as a versioned ZIP archive and provides a GitHub Actions workflow for building an Android **ARM64 (arm64-v8a) release APK**.
 
 > **Build target:** Android ARM64 only
-> **Source archive:** Not currently included
+> **Source archive:** [EarnTube.zip](./EarnTube.zip)
 > **CI workflow:** [Flutter Android ARM64](./.github/workflows/flutter-android-arm64.yml)
 
 ---
@@ -15,19 +15,21 @@ EarnTube/
 ├── .github/
 │   └── workflows/
 │       └── flutter-android-arm64.yml
+├── EarnTube.zip
 └── README.md
 ```
 
-- **flutter-android-arm64.yml** — builds an ARM64-only APK from `EarnTube.zip` when the archive is available.
+- **EarnTube.zip** — Flutter project source archive used by CI.
+- **flutter-android-arm64.yml** — validates the archive, prepares the Flutter toolchain, runs static analysis and available tests, and builds an ARM64-only APK.
 - **README.md** — project and build documentation.
 
-The Flutter source is not currently present in the repository. The workflow locates `pubspec.yaml` after extracting the archive rather than assuming a fixed archive root folder.
+The Flutter project files are maintained inside the source archive. The workflow locates `pubspec.yaml` after extraction rather than assuming a fixed archive root folder.
 
 ---
 
 ## Build with GitHub Actions
 
-The workflow is configured to run when the source archive or workflow file changes on the `main` branch, and can also be started manually from the repository's **Actions** tab. Builds cannot complete until `EarnTube.zip` is restored.
+The workflow runs automatically when either the source archive or workflow file changes on the `main` branch. It can also be started manually from the repository's **Actions** tab.
 
 ### Pipeline
 
@@ -74,7 +76,7 @@ Requirements:
 - Java 17
 - Android SDK and Android build tools
 
-After obtaining and extracting the Flutter source archive, enter the directory containing `pubspec.yaml` and run:
+After extracting `EarnTube.zip`, enter the directory containing `pubspec.yaml` and run:
 
 ```bash
 flutter pub get
@@ -85,11 +87,21 @@ flutter build apk --release --target-platform android-arm64
 
 If the project does not contain Dart test files, the test command may report that no tests were found; the CI workflow skips the test step in that case.
 
+## App demo and legal links
+
+The login screen includes a local demo session that does not require an API server:
+
+- **Name:** Demo User
+- **Username:** `demouser`
+- **Email:** `demouser@email.com`
+- **Password:** `demouser12345`
+
+The Terms of Service and Privacy Policy links in registration currently use `example.com` placeholders. Replace `termsOfServiceUrl` and `privacyPolicyUrl` in `lib/legal_links.dart` with the published website URLs before release. Appearance defaults to the device's system theme and can also be changed from Settings.
+
 ---
 
 ## CI behavior and troubleshooting
 
-- **Source archive missing:** Restore `EarnTube.zip` to enable builds; neither source ZIP is currently included.
 - **Invalid ZIP:** The workflow stops during archive validation.
 - **Missing `pubspec.yaml`:** The archive does not contain a discoverable Flutter project.
 - **Missing Android directory:** The extracted project is not configured as an Android Flutter project.
@@ -103,7 +115,7 @@ The workflow downloads the source archive from the public `main` branch using Gi
 
 ## Scope
 
-This CI pipeline is intentionally limited to building the Android ARM64 APK from `EarnTube.zip` when available. It does not build iOS, web, desktop, ARMv7, or x86 variants, and it does not publish to an app store.
+This CI pipeline is intentionally limited to building the Android ARM64 APK from `EarnTube.zip`. It does not build iOS, web, desktop, ARMv7, or x86 variants, and it does not publish to an app store.
 
 ---
 
