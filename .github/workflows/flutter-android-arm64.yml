@@ -229,7 +229,7 @@ jobs:
 
           if not any(line.strip() == "compileSdk 35" for line in lines):
               raise SystemExit("Failed to enforce compileSdk 35.")
-          gradle.write_text("\\n".join(lines) + "\\n")
+          gradle.write_text("\n".join(lines) + "\n")
           print("Verified android/app/build.gradle compiles against SDK 35.")
           PY
 
