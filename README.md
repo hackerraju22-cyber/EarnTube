@@ -87,6 +87,17 @@ flutter build apk --release --target-platform android-arm64
 
 If the project does not contain Dart test files, the test command may report that no tests were found; the CI workflow skips the test step in that case.
 
+## App demo and legal links
+
+The login screen includes a local demo session that does not require an API server:
+
+- **Name:** Demo User
+- **Username:** `demouser`
+- **Email:** `demouser@email.com`
+- **Password:** `demouser12345`
+
+The Terms of Service and Privacy Policy links in registration currently use `example.com` placeholders. Replace `termsOfServiceUrl` and `privacyPolicyUrl` in `lib/legal_links.dart` with the published website URLs before release. Appearance defaults to the device's system theme and can also be changed from Settings.
+
 ---
 
 ## CI behavior and troubleshooting
