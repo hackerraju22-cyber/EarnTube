@@ -136,7 +136,7 @@ jobs:
               if not path.exists():
                   continue
               source = path.read_text()
-              updated = source.replace("8.3.0", "8.5.2")
+              updated = source.replace("8.3.0", "8.6.1").replace("8.5.2", "8.6.1")
               if updated != source:
                   path.write_text(updated)
                   print(f"Updated Android Gradle Plugin version in {path}")
