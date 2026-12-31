@@ -154,7 +154,7 @@ jobs:
                   break
           if not replaced:
               raise SystemExit("Gradle distributionUrl is missing.")
-          wrapper.write_text("\\n".join(lines) + "\\n")
+          wrapper.write_text("\n".join(lines) + "\n")
 
           settings = android / "settings.gradle"
           if settings.exists():
