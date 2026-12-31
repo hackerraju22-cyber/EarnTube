@@ -201,23 +201,35 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           gradle = Path("android/app/build.gradle")
           if not gradle.is_file():
               raise SystemExit("android/app/build.gradle is missing.")
-          source = gradle.read_text()
-          pattern = re.compile(r"^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?).*$", re.MULTILINE)
-          updated, count = pattern.subn(r"\\g<1>35", source, count=1)
-          if count == 0:
-              android_block = re.search(r"(?m)^(\\s*)android\\s*\\{", source)
-              if not android_block:
+
+          lines = gradle.read_text().splitlines()
+          sdk_indexes = [
+              i for i, line in enumerate(lines)
+              if line.strip().startswith(("compileSdk ", "compileSdk=", "compileSdkVersion "))
+          ]
+          if sdk_indexes:
+              index = sdk_indexes[0]
+              indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
+              lines[index] = indent + "compileSdk 35"
+              for duplicate in reversed(sdk_indexes[1:]):
+                  del lines[duplicate]
+          else:
+              android_index = next(
+                  (i for i, line in enumerate(lines) if line.strip() == "android {"),
+                  None,
+              )
+              if android_index is None:
                   raise SystemExit("Could not find the Android configuration block.")
-              indent = android_block.group(1) + "    "
-              updated = source[:android_block.end()] + "\\n" + indent + "compileSdk = 35" + source[android_block.end():]
-          if not re.search(r"(?m)^\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?35\\s*$", updated):
+              indent = lines[android_index][:len(lines[android_index]) - len(lines[android_index].lstrip())] + "    "
+              lines.insert(android_index + 1, indent + "compileSdk 35")
+
+          if not any(line.strip() == "compileSdk 35" for line in lines):
               raise SystemExit("Failed to enforce compileSdk 35.")
-          gradle.write_text(updated)
+          gradle.write_text("\\n".join(lines) + "\\n")
           print("Verified android/app/build.gradle compiles against SDK 35.")
           PY
 
